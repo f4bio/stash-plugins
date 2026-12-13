@@ -75,8 +75,11 @@ and configure the plugin before running it :exclamation: _**
   - Clicking the **Organized** button.
   - Running a scan that **updates** the path.
 
-- By pressing the button in the Task menu.
-  - It will go through each of your scenes.
+- By pressing **Rename scenes** in the Task menu.
+  - If your templates only use tags, the bulk task queries scenes with any configured
+    filename or path template tag. The batch limit applies to those matching scenes.
+  - Studio, source-path, default, and unorganized destination rules use the full
+    scene inventory to find all applicable scenes.
   - :warning: It's recommended to understand correctly how this plugin works,
     and use **DryRun** first.
 

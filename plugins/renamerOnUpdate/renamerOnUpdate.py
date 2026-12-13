@@ -169,11 +169,47 @@ def graphql_getScene(scene_id):
 
 
 # used for bulk
+def graphql_bulk_route_tag_ids():
+    # Any applicable non-tag template requires the normal scene inventory.
+    if (
+        config.studio_templates
+        or config.p_studio_templates
+        or config.p_path_templates
+        or config.use_default_template
+        or config.p_use_default_template
+        or config.p_non_organized
+    ):
+        return None
+
+    names = set(config.tag_templates) | set(config.p_tag_templates)
+    if not names:
+        return []
+    pattern = "^(" + "|".join(re.escape(name) for name in sorted(names)) + ")$"
+    query = """
+    query BulkRouteTags($pattern: String!) {
+        findTags(
+            filter: { per_page: -1 }
+            tag_filter: { name: { modifier: MATCHES_REGEX, value: $pattern } }
+        ) {
+            tags { id name }
+        }
+    }
+    """
+    result = callGraphQL(query, {"pattern": pattern})
+    if result is None:
+        exit_plugin(err="Could not resolve bulk rename routing tags.")
+    return [tag["id"] for tag in result["findTags"]["tags"] if tag["name"] in names]
+
+
 def graphql_findScene(perPage, direc="DESC") -> dict:
+    tag_ids = graphql_bulk_route_tag_ids()
+    if tag_ids == []:
+        return {"count": 0, "scenes": []}
+
     query = (
         """
-    query FindScenes($filter: FindFilterType) {
-        findScenes(filter: $filter) {
+    query FindScenes($filter: FindFilterType, $scene_filter: SceneFilterType) {
+        findScenes(filter: $filter, scene_filter: $scene_filter) {
             count
             scenes {
                 ...SlimSceneData
@@ -235,6 +271,10 @@ def graphql_findScene(perPage, direc="DESC") -> dict:
             "sort": "updated_at",
         }
     }
+    if tag_ids:
+        variables["scene_filter"] = {
+            "tags": {"value": tag_ids, "modifier": "INCLUDES", "depth": 0}
+        }
     result = callGraphQL(query, variables)
     return result.get("findScenes")
 
@@ -1773,6 +1813,9 @@ if DB_VERSION >= DB_VERSION_SCENE_STUDIO_CODE:
 if PLUGIN_ARGS:
     if "bulk" in PLUGIN_ARGS:
         scenes = graphql_findScene(config.batch_number_scene, "ASC")
+        if not scenes["scenes"]:
+            log.LogInfo("No scenes matched the bulk rename rules.")
+            exit_plugin("No scenes to rename.")
         log.LogDebug(f"Count scenes: {len(scenes['scenes'])}")
         progress = 0
         progress_step = 1 / len(scenes["scenes"])
